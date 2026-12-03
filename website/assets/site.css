@@ -298,6 +298,15 @@ font-weight:600;opacity:0;transition:.25s;z-index:60;pointer-events:none;max-wid
 .svc.down>i{background:var(--err);box-shadow:0 0 0 4px color-mix(in srgb,var(--err) 25%,transparent)}
 .svc>div{flex:1;min-width:0}.svc b{display:block}.svc span{display:block;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
 .svc.down span{color:var(--err)}.svc button{background:transparent;border:1px solid var(--line)}
+.svc{flex-wrap:wrap}.svc.busy>i{background:var(--warn);box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 25%,transparent)}.svc.busy span{color:var(--warn)}
+.svcs:has(.svclog[open]) .svc:has(.svclog[open]){grid-column:1/-1}
+.svclog{flex-basis:100%;margin:2px 0 0 22px;font-size:13px}.svclog summary{cursor:pointer;color:var(--muted);width:max-content;list-style:none;padding:2px 0}
+.svclog summary::-webkit-details-marker{display:none}.svclog summary::before{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 9px 2px 1px;transition:transform .15s}
+.svclog[open] summary::before{transform:rotate(45deg);margin-bottom:4px}.svclog summary:hover{color:var(--fg)}
+.svclog p{margin:10px 0 6px}.svclog p b{display:inline;margin-right:8px;font-weight:600}.svclog code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:color-mix(in srgb,var(--err) 14%,transparent);color:var(--err);padding:2px 7px;border-radius:6px;overflow-wrap:anywhere}
+.svclog ol{list-style:none;margin:0;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:10px;max-height:260px;overflow:auto;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
+.svclog li{overflow-wrap:anywhere;color:var(--fg);padding:5px 0;border-bottom:1px solid var(--line)}.svclog li:last-child{border:0}.svclog li time{display:block;font-size:11px;color:var(--muted)}
+.svclog li.imp{color:var(--err)}
 .chip.bad{background:var(--err);color:#fff}
 .drive{margin:14px 0}.drive .dhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:7px;font-size:14px}
 .drive .meter{height:10px;border-radius:99px;background:var(--card2);overflow:hidden}.drive .meter i{display:block;height:100%;border-radius:99px;background:var(--ok)}

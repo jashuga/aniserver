@@ -563,10 +563,17 @@ class Handler(BaseHTTPRequestHandler):
                               recycle=(ops.recycle_size,), activity=(ops.watchdog_activity,))
         restart = lambda name: (f'<form method="post" action="/server/restart"><input type="hidden" name="name" value="{esc(name)}">'
                                 f'<button class="ghost small">Restart</button></form>')
-        tile = lambda name, ok, note: (f'<div class="svc{"" if ok else " down"}"><i></i><div><b>{esc(name)}</b>'
-                                       f'<span>{esc(note) if note else ("Running" if ok else "Not answering")}</span></div>{restart(name)}</div>')
-        rows = "".join(tile(n, ok, d) for n, ok, d in jobs["services"] or [])
-        rows += tile("Website", True, "This page. Back in a few seconds.")
+        def tile(svc):
+            details = ""
+            if not svc["ok"]:
+                lines = "".join(f'<li class="{"imp" if imp else ""}"><time>{esc(t)}</time>{esc(text)}</li>' for t, imp, text in svc["log"])
+                err = f'<p><b>Error</b> <code>{esc(svc["error"])}</code></p>' if svc["error"] else ""
+                log = f'<p class="muted">Last log lines</p><ol>{lines}</ol>' if lines else ""
+                details = f'<details class="svclog"><summary>Details</summary>{err}{log}</details>'
+            return (f'<div class="svc {svc["level"]}"><i></i><div><b>{esc(svc["name"])}</b><span>{esc(svc["note"])}</span></div>'
+                    f'{restart(svc["name"])}{details}</div>')
+        rows = "".join(tile(x) for x in jobs["services"] or [])
+        rows += tile({"name": "Website", "ok": True, "level": "ok", "note": "This page. Back in a few seconds."})
         drives = ""
         for d in jobs["drives"] or []:
             name = "Internal drive" if d["path"] == "/" else f"External drive <span class=muted>({esc(d['path'])})</span>"
@@ -600,7 +607,7 @@ emptied automatically after 14 days.{f" Emptying it now frees {ops.size_text(fre
         acts, last = jobs["activity"] or ([], None)
         ago = f"{int((time.time() - last) // 60)} minutes ago" if last else "never"
         log = "".join(f'<li class="{"alert" if a else ""}"><span class="muted">{esc(t)}</span> {esc(x)}</li>' for t, a, x in acts) or '<li class="muted">Nothing yet.</li>'
-        down = sum(not ok for _, ok, _ in jobs["services"] or [])
+        down = sum(x["level"] == "down" for x in jobs["services"] or [])
         summary = (f'<span class="chip bad">{down} down</span>' if down else '<span class="chip ok">All running</span>')
         return f"""{msg_html(qs)}<div class="pagehead"><h2>Server</h2>{summary}</div><div class="srv">
 <div class="card acard wide"><h3>Services</h3><div class="svcs">{rows}</div></div>

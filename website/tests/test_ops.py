@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from helpers import Patch, app
@@ -47,6 +48,46 @@ class OwnerOnly(unittest.TestCase):
             self.assertIn("ok=Sonarr+restarted", r.redirected)
         self.assertIn('href="/server"', app.page("", "home", user=app.OWNER))
         self.assertNotIn('href="/server"', app.page("", "home", user=other))
+
+
+class ServiceStatus(unittest.TestCase):
+    """A service that doesn't answer gets one plain sentence (why, what to do) and its last log lines, not a raw error."""
+    def status(self, error, active, uptime=3600):
+        def refuse():
+            raise OSError(error)
+        log = [("15:11:28", True, "something <broke>"), ("15:11:29", False, "AV: no")]
+        with mock.patch.object(ops, "OPS_SERVICES", [("TV (Kodi)", refuse, "kodi", False)]), \
+                mock.patch.object(ops, "unit_state", lambda *a: {"active": active, "result": "", "uptime": uptime}), \
+                mock.patch.object(ops, "unit_log", lambda *a: log):
+            return ops.service_status()[0]
+
+    def test_raw_errors_become_plain_sentences(self):
+        self.assertEqual(ops.clean_error(OSError("<urlopen error [Errno 111] Connection refused>")), "Connection refused")
+        closed = self.status("<urlopen error [Errno 111] Connection refused>", "inactive")
+        self.assertEqual((closed["level"], closed["error"]), ("down", "Connection refused"))
+        self.assertIn("Closed", closed["note"])
+        self.assertIn("Crashed", self.status("x", "failed")["note"])
+        self.assertEqual(self.status("Connection refused", "active", uptime=20)["level"], "busy")
+        self.assertIn("not answering", self.status("Connection refused", "active")["note"])
+        self.assertIn("too slow", self.status("timed out", "active")["note"])
+
+    def test_mpv_progress_lines_are_left_out_of_the_log(self):
+        for line in ("AV: 00:52:41 / 01:52:07 (47%) A-V: 0.000", "(Paused) AV: 00:01 / 01:00", "A: 00:01:02 / 00:24:00"):
+            self.assertTrue(ops.MPV_PROGRESS.match(line), line)
+        self.assertFalse(ops.MPV_PROGRESS.match("AO: [pipewire] 48000Hz stereo"))
+
+    def test_the_server_page_shows_the_sentence_and_hides_the_log_behind_details(self):
+        down = {"name": "TV (Kodi)", "ok": False, "level": "down", "note": "Closed. Restart opens it on the TV again.",
+                "error": "Connection refused", "log": [("15:11:28", True, "boom <b>")]}
+        with mock.patch.object(ops, "service_status", lambda: [down]):
+            r = FakeRequest("/server", app.OWNER)
+            r.h.do_GET()
+        body = r.sent[1] if isinstance(r.sent[1], str) else r.sent[1].decode()
+        self.assertIn("Closed. Restart opens it on the TV again.", body)
+        self.assertIn('<details class="svclog">', body)
+        self.assertIn("boom &lt;b&gt;", body)
+        self.assertNotIn("urlopen", body)
+        self.assertIn("1 down", body)
 
 
 class StuckDownloads(unittest.TestCase):

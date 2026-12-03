@@ -1,6 +1,7 @@
 """The owner's Server page: whether every service answers (with a restart), the media drives (mounted, space left),
 downloads that stopped moving (replaced with another release), the watchdog's recent alerts, and a Jellyfin
 password reset / Quick Connect approval that doesn't need the old password (the site sign-in already proved who it is)."""
+import json
 import os
 import re
 import shutil
@@ -31,16 +32,97 @@ RECYCLE = Path(CONF.get("recycle_folder") or HOME / "Media/.recycle")
 
 
 def service_status():
-    """[(name, ok, detail)], probed in parallel."""
+    """[{"name", "ok", "level" (ok | busy | down), "note" (plain words), "error" (cleaned-up raw error), "log" (the unit's
+    last journal lines when it isn't ok)}], probed in parallel."""
     def probe(svc):
         name, check, unit, system = svc
         try:
             check()
-            return name, True, ""
+            return {"name": name, "ok": True, "level": "ok", "note": "Running", "error": "", "log": []}
         except Exception as e:
-            return name, False, str(e)[:120]
+            err = clean_error(e)
+        state = unit_state(unit, system)
+        level, note = explain(name, err, state)
+        return {"name": name, "ok": False, "level": level, "note": note, "error": err, "log": unit_log(unit, system)}
     with ThreadPoolExecutor(len(OPS_SERVICES)) as ex:
         return list(ex.map(probe, OPS_SERVICES))
+
+
+def clean_error(e):
+    """'<urlopen error [Errno 111] Connection refused>' → 'Connection refused'."""
+    text = str(getattr(e, "reason", None) or e)
+    text = re.sub(r"^<urlopen error (.*)>$", r"\1", text.strip())
+    text = re.sub(r"\[Errno -?\d+\]\s*", "", text)
+    return text[:200]
+
+
+def systemctl(system, *args):
+    cmd = ["systemctl"] + ([] if system else ["--user"]) + list(args)
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def unit_state(unit, system):
+    """{"active": active|inactive|failed|activating|…, "result", "uptime" (seconds since it started, or None)}."""
+    out = dict(line.split("=", 1) for line in systemctl(
+        system, "show", unit, "-p", "ActiveState", "-p", "Result", "-p", "ActiveEnterTimestampMonotonic").splitlines() if "=" in line)
+    since = int(out.get("ActiveEnterTimestampMonotonic") or 0)
+    return {"active": out.get("ActiveState", ""), "result": out.get("Result", ""),
+            "uptime": time.monotonic() - since / 1e6 if since else None}
+
+
+def explain(name, err, state):
+    """(level, one plain sentence) for a service that didn't answer."""
+    active, low = state["active"], err.lower()
+    tv = name.startswith("TV")
+    if active == "failed":
+        return "down", "Crashed and stopped. Restart starts it again; the log below says why."
+    if active in ("inactive", "deactivating"):
+        return "down", "Closed. Restart opens it on the TV again." if tv else "Stopped. Restart starts it again."
+    if active in ("activating", "reloading") or (state["uptime"] is not None and state["uptime"] < 120):
+        return "busy", "Starting up. Give it a minute."
+    if "refused" in low:
+        return "down", "Running, but not answering yet. If this stays, restart it."
+    if "timed out" in low or "timeout" in low:
+        return "down", "Running, but too slow to answer. It may be busy (a scan or an import)."
+    if "401" in low or "403" in low or "unauthorized" in low or "forbidden" in low:
+        return "down", "Running, but it rejected the website's key or password."
+    return "down", "Not answering."
+
+
+MPV_PROGRESS = re.compile(r"^\s*(\(Paused\)\s*|\(Buffering\)\s*)?(AV|A|V):\s")
+
+
+def unit_log(unit, system, n=12):
+    """The unit's last n journal lines as [(HH:MM:SS, important?, text)], oldest first. mpv's once-a-second progress
+    lines (Kodi plays through mpv) are skipped, or they'd be all there is."""
+    out = []
+    recs = []
+    for line in subprocess_lines(["journalctl"] + ([] if system else ["--user"]) +
+                                 ["-u", unit, "-n", str(n), "--no-pager", "-o", "json", "--output-fields=MESSAGE,PRIORITY",
+                                  "--grep", "^(?!" + MPV_PROGRESS.pattern[1:] + ")"]):
+        try:
+            recs.append(json.loads(line))
+        except ValueError:
+            pass
+    for rec in sorted(recs, key=lambda r: (int(r.get("__REALTIME_TIMESTAMP", 0)), int(r.get("__SEQNUM", 0)))):    # --grep can return them newest first
+        msg = rec.get("MESSAGE") or ""
+        if isinstance(msg, list):            # journald stores non-UTF-8 messages as byte lists
+            msg = bytes(msg).decode(errors="replace")
+        if MPV_PROGRESS.match(msg):
+            continue
+        when = time.strftime("%H:%M:%S", time.localtime(int(rec.get("__REALTIME_TIMESTAMP", 0)) / 1e6))
+        out.append((when, int(rec.get("PRIORITY") or 6) <= 4, msg.strip()[:300]))
+    return out[-n:]
+
+
+def subprocess_lines(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=10).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
 
 
 def restart_service(name):
