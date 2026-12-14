@@ -32,6 +32,10 @@ from aniserver.pages import VIEWER, anilist_title, shown, ASSET_FILES, ICON_TAGS
 
 # ---------- HTTP ----------
 
+RESTART_ICON = ('<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+                'stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>')
+
+
 def plural(n, word):
     return f"{n} {word}{'' if n == 1 else 's'}"
 
@@ -488,7 +492,7 @@ class Handler(BaseHTTPRequestHandler):
                                        f'{self.watch_buttons(e["path"], c["title"] + " " + e["label"])}</div>' for e in [*reversed([e for e in c["files"] if e["key"][0]]), *[e for e in c["files"] if not e["key"][0]]])
                         body += f'<details><summary>All episodes ({len(c["files"])})</summary>{rows}</details>'
             q = html.escape(f"{c['title']} {shown(c['title'], key=c['id'])}".lower())
-            out.append((group, f"""<div class="hcard{' focus' if focus and focus == c['title'] else ''}" id="card-{c['id']}" data-q="{q}" data-kind="{c['kind']}" data-g="{group}">
+            out.append((group, f"""<div class="hcard{' focus' if focus and focus == c['title'] else ''}" id="card-{c['id']}" data-q="{q}" data-kind="{"anime-" if c.get("anime") else ""}{c['kind']}" data-g="{group}">
 <img src="{html.escape(c['poster'])}" alt="" loading="lazy"><div class="info"><h3>{f'<a href="/title/{jf_ids[c["id"]]}">{html.escape(shown(c["title"], key=c["id"]))}</a>' if c["id"] in jf_ids else html.escape(shown(c['title'], key=c['id']))}{f' <span class="muted" style="font-weight:400">({c["year"]})</span>' if c['year'] else ''}</h3>
 {status}{body}</div><div class="hact">{delete_button(c, c["title"])}</div></div>"""))
         if focus:   # bring the just-added show to the top
@@ -505,9 +509,12 @@ class Handler(BaseHTTPRequestHandler):
         empty = '<p class="muted">Nothing added yet. Find something on the <a href="/anime">Anime</a> tab.</p>'
         shows_n, movies_n = sum(c["kind"] != "movie" for c in cards), sum(c["kind"] == "movie" for c in cards)
         count = f'<span class="muted">{shows_n} show{"s" * (shows_n != 1)} · {movies_n} movie{"s" * (movies_n != 1)}</span>' if cards else ""
+        kind_of = lambda c: ("anime-" if c.get("anime") else "") + c["kind"]
+        tally = {k: sum(kind_of(c) == k for c in cards) for k in ("anime-show", "anime-movie", "show", "movie")}
+        labels = {"anime-show": "Anime", "anime-movie": "Anime movies", "show": "TV shows", "movie": "Movies"}
         kinds = (f'<div class="subtabs hkinds" role="tablist"><button type="button" class="on" data-kind="">All</button>'
-                 f'<button type="button" data-kind="show">Shows <span>{shows_n}</span></button>'
-                 f'<button type="button" data-kind="movie">Movies <span>{movies_n}</span></button></div>' if shows_n and movies_n else "")
+                 + "".join(f'<button type="button" data-kind="{k}">{labels[k]} <span>{n}</span></button>' for k, n in tally.items() if n)
+                 + '</div>' if sum(1 for n in tally.values() if n) > 1 else "")
         count = "" if kinds else count
         search = ('<input type="search" class="hsearch" placeholder="Search my shows" aria-label="Search my shows" autocomplete="off">'
                   if len(cards) > 1 else "")
@@ -557,12 +564,13 @@ class Handler(BaseHTTPRequestHandler):
 <p class="hint">Your authenticator code stays the same. Your other devices get signed out and need the new password (and a code) once.</p>"""
         else:
             website = '<p class="hint">This profile has no internet sign-in.</p>'
-        return f"""{msg_html(qs)}<h2>Account</h2>
-<div class="acct"><div class="card acard"><div class="who1"><div class="avatar big" style="background:{color}">{esc(name[0])}</div>
-<div><b>{esc(name)}</b><div class="muted">Signed in {where}</div></div></div>
-<div class="row"><a class="btn ghost" href="/logout">Log out</a></div></div>
-<div class="card acard"><h3>Website password</h3><p class="muted">For signing in to {esc(CONF.get("public_host") or "this website")} away from home.</p>{website}</div>
-{self.jellyfin_card(field)}{self.passkey_card()}{self.artwork_card()}</div>
+        role = "Owner" if self.user == OWNER else "Member"
+        return f"""{msg_html(qs)}<header class="acchead"><div class="avatar big" style="background:{color}">{esc(name[0])}</div>
+<div><h2>{esc(name)}</h2><p>{role} · signed in {where}</p></div><a class="btn ghost" href="/logout">Log out</a></header>
+<div class="accgrid"><div class="accol"><h3 class="colh">Signing in</h3>
+<section class="card acard"><h3>Website password</h3><p class="muted">For signing in to {esc(CONF.get("public_host") or "this website")} away from home.</p>{website}</section>
+{self.passkey_card()}</div>
+<div class="accol"><h3 class="colh">Watching</h3>{self.artwork_card()}{self.jellyfin_card(field)}</div></div>
 <script src="{asset('passkeys.js')}" defer></script>"""
 
     def jellyfin_card(self, field):
@@ -574,18 +582,19 @@ class Handler(BaseHTTPRequestHandler):
 <b>Quick Connect</b> and type the code it shows.</p><form method="post" action="/account/quickconnect" class="pwform">
 <input type="text" name="code" placeholder="Quick Connect code" autocomplete="off" autocapitalize="characters" required>
 <button>Approve</button></form>""" if owner else ""
-        return f"""<div class="card acard"><h3>Jellyfin password</h3><p class="muted">For the Jellyfin apps and {esc(CONF.get("watch_host") or "Jellyfin in the browser")}
+        return f"""<section class="card acard"><h3>Jellyfin password</h3><p class="muted">For the Jellyfin apps and {esc(CONF.get("watch_host") or "Jellyfin in the browser")}
 (user <b>{esc(self.user)}</b>).{" You don't need the old one." if owner else ""}</p>
 <form method="post" action="{"/account/jellyfin-reset" if owner else "/account/jellyfin"}" class="pwform">{current}
 {field("new", "New password (12+ characters)")}{field("repeat", "Repeat the new password")}<button>Set Jellyfin password</button></form>
-<p class="hint">Apps that are already signed in stay signed in.</p>{quick}</div>"""
+<p class="hint">Apps that are already signed in stay signed in.</p>{quick}</section>"""
 
     def server_page(self, qs):
         jobs = self.fetch_all(services=(ops.service_status,), drives=(ops.drives,), stuck=(ops.stuck_downloads,),
-                              recycle=(ops.recycle_size,), activity=(ops.watchdog_activity,))
+                              recycle=(ops.recycle_size,), activity=(ops.watchdog_activity, 14))
         restart = lambda name: (f'<form method="post" action="/server/restart"><input type="hidden" name="name" value="{esc(name)}">'
-                                f'<button class="ghost small">Restart</button></form>')
-        def tile(svc):
+                                f'<button class="restart" title="Restart {esc(name)}" aria-label="Restart {esc(name)}">{RESTART_ICON}</button></form>')
+
+        def row(svc):
             details = ""
             if not svc["ok"]:
                 lines = "".join(f'<li class="{"imp" if imp else ""}"><time>{esc(t)}</time>{esc(text)}</li>' for t, imp, text in svc["log"])
@@ -594,18 +603,24 @@ class Handler(BaseHTTPRequestHandler):
                 details = f'<details class="svclog"><summary>Details</summary>{err}{log}</details>'
             return (f'<div class="svc {svc["level"]}"><i></i><div><b>{esc(svc["name"])}</b><span>{esc(svc["note"])}</span></div>'
                     f'{restart(svc["name"])}{details}</div>')
-        rows = "".join(tile(x) for x in jobs["services"] or [])
-        rows += tile({"name": "Website", "ok": True, "level": "ok", "note": "This page. Back in a few seconds."})
-        drives = ""
+        services = jobs["services"] or []
+        rows = "".join(row(x) for x in services) + row({"name": "Website", "ok": True, "level": "ok", "note": "This page. Back in a few seconds after a restart."})
+
+        drives, low = "", []
         for d in jobs["drives"] or []:
-            name = "Internal drive" if d["path"] == "/" else f"External drive <span class=muted>({esc(d['path'])})</span>"
+            name = "Internal drive" if d["path"] == "/" else f"External drive <span class=muted>{esc(d['path'])}</span>"
             if not d["mounted"]:
                 drives += f"""<div class="drive bad"><b>{name}</b><p>Not connected. Everything on it is unavailable, and new downloads go to the
 internal drive. Check its USB cable, then:</p><form method="post" action="/server/mount"><input type="hidden" name="path" value="{esc(d['path'])}">
 <button class="small">Mount it</button></form></div>"""
+                low.append("a drive isn't connected")
                 continue
             used = 1 - d["free"] / d["total"] if d["total"] else 0
-            drives += f"""<div class="drive{' low' if d['free'] < 30e9 else ''}"><div class="dhead"><b>{name}</b><span>{ops.size_text(d['free'])} free of {ops.size_text(d['total'])}</span></div>
+            tight = d["free"] < 30e9 or used > .93
+            if tight:
+                low.append(f"{'the internal' if d['path'] == '/' else 'the external'} drive is getting full")
+            drives += f"""<div class="drive{' low' if tight else ''}"><div class="dhead"><b>{name}</b></div>
+<div class="free"><strong>{ops.size_text(d['free'])}</strong> free <span class="muted">of {ops.size_text(d['total'])} · {used:.0%} used</span></div>
 <div class="meter"><i style="width:{used:.0%}"></i></div></div>"""
         total, freed = jobs["recycle"] or (0, 0)
         if total:
@@ -614,29 +629,48 @@ internal drive. Check its USB cable, then:</p><form method="post" action="/serve
             drives += f"""<div class="recycle"><p class="hint">Recycle bin: <b>{ops.size_text(total)}</b> of deleted titles and replaced files,
 emptied automatically after 14 days.{f" Emptying it now frees {ops.size_text(freed)} (the rest is still linked to the library)." if freed < total * .95 else ""}</p>
 <form method="post" action="/server/empty-recycle" onsubmit="return confirm({esc(json.dumps(ask))})"><button class="ghost small">Empty recycle bin</button></form></div>"""
+
         stuck = jobs["stuck"]
+        stuck_card = ""
         if stuck is None:
-            stuck_html = '<p class="muted">Couldn\'t check (Sonarr, Radarr or qBittorrent didn\'t answer).</p>'
-        elif not stuck:
-            stuck_html = (f'<p class="muted">Nothing stuck. A download counts as stuck after {ops.STUCK_HOURS} hours without receiving anything; '
-                          'the watchdog replaces it by itself after a day.</p>')
-        else:
-            stuck_html = "".join(f"""<div class="stuck"><div><b>{esc(x['what'])}</b><div class="muted">{esc(x['why'])}{f" · {x['hours'] // 24}d {x['hours'] % 24}h" if x['hours'] is not None else ""}</div>
+            stuck_card = '<section class="card acard"><h3>Stuck downloads</h3><p class="muted">Couldn\'t check (Sonarr, Radarr or qBittorrent didn\'t answer).</p></section>'
+        elif stuck:
+            items = "".join(f"""<div class="stuck"><div><b>{esc(x['what'])}</b><div class="muted">{esc(x['why'])}{f" · {x['hours'] // 24}d {x['hours'] % 24}h" if x['hours'] is not None else ""}</div>
 <div class="muted rel">{esc(x['title'])}</div></div><form method="post" action="/server/replace"><input type="hidden" name="app" value="{x['app']}">
 <input type="hidden" name="id" value="{x['id']}"><input type="hidden" name="what" value="{esc(x['what'])}"><input type="hidden" name="search" value="{0 if x.get('have') else 1}">
-<button class="small">{"Remove" if x.get("have") else "Remove &amp; find another"}</button></form></div>"""
-                                 for x in stuck)
+<button class="small">{"Remove" if x.get("have") else "Remove &amp; find another"}</button></form></div>""" for x in stuck)
+            stuck_card = (f'<section class="card acard attn"><h3>Stuck downloads</h3><p class="muted">No data for {ops.STUCK_HOURS} hours or more. '
+                          f'The watchdog replaces them by itself after a day.</p>{items}</section>')
+
         acts, last = jobs["activity"] or ([], None)
-        ago = f"{int((time.time() - last) // 60)} minutes ago" if last else "never"
-        log = "".join(f'<li class="{"alert" if a else ""}"><span class="muted">{esc(t)}</span> {esc(x)}</li>' for t, a, x in acts) or '<li class="muted">Nothing yet.</li>'
-        down = sum(x["level"] == "down" for x in jobs["services"] or [])
-        summary = (f'<span class="chip bad">{down} down</span>' if down else '<span class="chip ok">All running</span>')
-        return f"""{msg_html(qs)}<div class="pagehead"><h2>Server</h2>{summary}</div><div class="srv">
-<div class="card acard wide"><h3>Services</h3><div class="svcs">{rows}</div></div>
-<div class="card acard"><h3>Storage</h3>{drives}</div>
-<div class="card acard"><h3>Stuck downloads</h3>{stuck_html}</div>
-<div class="card acard"><h3>Watchdog</h3><p class="muted">Checks everything every 15 minutes and fixes what it can; last ran {ago}. Alerts (in orange) also go to your phone.</p>
-<ul class="wlog">{log}</ul></div></div>"""
+        ago = ("just now" if last and time.time() - last < 90 else f"{int((time.time() - last) // 60)} minutes ago") if last else "never"
+        days, log = {}, ""
+        for t, alert, text in acts:
+            days.setdefault(t[:10], []).append((t[11:16], alert, text))
+        for day, items in days.items():
+            label = time.strftime("%a, %b %-d", time.strptime(day, "%Y-%m-%d"))
+            log += f'<h4>{label}</h4><ul class="wlog">' + "".join(
+                f'<li class="{"alert" if a else ""}"><time>{esc(hm)}</time><span>{esc(x)}</span></li>' for hm, a, x in items) + "</ul>"
+        log = log or '<p class="muted">Nothing has needed fixing yet.</p>'
+
+        down = [x["name"] for x in services if x["level"] == "down"]
+        busy = [x["name"] for x in services if x["level"] == "busy"]
+        if down:
+            state, head = "bad", f"{', '.join(down)} {'is' if len(down) == 1 else 'are'} down"
+        elif busy:
+            state, head = "busy", f"{', '.join(busy)} {'is' if len(busy) == 1 else 'are'} starting up"
+        else:
+            state, head = "ok", "Everything's running"
+        notes = [f"Watchdog checked {ago}"] + [n[0].upper() + n[1:] for n in low]
+        if stuck:
+            notes.append(f"{len(stuck)} stuck download{'s' * (len(stuck) != 1)}")
+        elif stuck is not None:
+            notes.append("No stuck downloads")
+        return f"""{msg_html(qs)}<header class="srvhead {state}"><i></i><div><h2>{esc(head)}</h2><p>{esc(" · ".join(notes))}</p></div></header>
+<div class="srv"><section class="card acard"><h3>Services</h3><div class="svcs">{rows}</div></section>
+<section class="card acard"><h3>Storage</h3>{drives}</section>{stuck_card}
+<section class="card acard wd"><h3>Watchdog</h3><p class="muted">Checks everything every 15 minutes and fixes what it can. Alerts, marked in orange,
+also go to your phone.</p>{log}</section></div>"""
 
     def server_post(self, f):
         back, ok = ("/account", None) if self.path.startswith("/account/") else ("/server", None)
@@ -669,21 +703,23 @@ emptied automatically after 14 days.{f" Emptying it now frees {ops.size_text(fre
     def passkey_card(self):
         keys = (remote_users().get(self.user) or {}).get("passkeys") or []
         day = lambda t: time.strftime("%b %d, %Y", time.localtime(t)) if t else "never"
-        rows = "".join(f'''<li><b>{esc(k["name"])}</b> <span class="muted">added {day(k.get("added"))} · last used {day(k.get("used"))}</span>
-<form method="post" action="/account/passkey/remove" class="inline"><input type="hidden" name="id" value="{esc(k["id"])}"><button class="ghost">Remove</button></form></li>'''
+        rows = "".join(f'''<li><div><b>{esc(k["name"])}</b><span class="muted">Added {day(k.get("added"))}, last used {day(k.get("used"))}</span></div>
+<form method="post" action="/account/passkey/remove" class="inline"><input type="hidden" name="id" value="{esc(k["id"])}"><button class="ghost small">Remove</button></form></li>'''
                        for k in keys)
-        return f"""<div class="card acard"><h3>Passkeys</h3><p class="muted">Sign in with Windows Hello, Face ID, Touch ID or your phone: no password or code,
+        return f"""<section class="card acard"><h3>Passkeys</h3><p class="muted">Sign in with Windows Hello, Face ID, Touch ID or your phone: no password or code,
 and it keeps working even if the browser forgets you.</p>{f'<ul class="pklist">{rows}</ul>' if rows else ''}
-<div class="msg" id="pk-msg" hidden></div><button id="pk-add">Add this device</button></div>"""
+<div class="msg" id="pk-msg" hidden></div><button id="pk-add">Add this device</button></section>"""
 
     def artwork_card(self):
         cur = user_artwork(self.user)
         where = ("On this site, the Jellyfin apps and the TV." if self.user == OWNER else
                  f"On this site, just for you. The TV and the Jellyfin apps use {esc(PROFILES.get(OWNER, (OWNER.title(),))[0])}'s choice.")
-        opt = lambda v, label: f'<label style="margin-right:18px"><input type="radio" name="lang" value="{v}"{" checked" if cur == v else ""}> {label}</label>'
-        return f"""<div class="card acard"><h3>Anime artwork</h3><p class="muted">Posters and title logos for anime. {where}</p>
-<form method="post" action="/account/artwork" class="pwform"><div style="margin:6px 0 12px">{opt("japanese", "Japanese")}{opt("english", "English")}</div>
-<button>Save</button></form></div>"""
+        opt = lambda v, label: (f'<label><input type="radio" name="lang" value="{v}"{" checked" if cur == v else ""} '
+                                f'onchange="this.form.requestSubmit()"><span>{label}</span></label>')
+        return f"""<section class="card acard"><h3>Anime artwork and titles</h3><p class="muted">Japanese shows Japanese posters and logos with romaji titles;
+English shows English ones. {where}</p>
+<form method="post" action="/account/artwork"><div class="seg">{opt("japanese", "Japanese")}{opt("english", "English")}</div>
+<noscript><button>Save</button></noscript></form></section>"""
 
     def account_post(self, f):
         ip = self.client_ip()

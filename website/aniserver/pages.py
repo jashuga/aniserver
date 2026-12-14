@@ -166,7 +166,7 @@ def page(body, active="", host="", title="aniserver", full=False, user=None):
         avatar = f'<a class="avatar" href="/account" title="{esc(name)} · account" style="background:{color}">{esc(name[0])}</a>'
     server = (f'<a class="iconlink{" on" if active == "server" else ""}" href="/server" aria-label="Server" title="Server status">{nav_icon("server")}</a>'
               if user and user == OWNER else "")                         # the owner's Server page
-    tools = f'<div class="tools"><a class="iconlink" href="/anime" aria-label="Search anime" title="Search anime">{SEARCH_ICON}</a>{server}{avatar}</div>'
+    tools = f'<div class="tools">{server}{avatar}</div>'
     chrome = ("", "") if not active else (
         f'<div class="top{" over" if full else ""}"><div class="in"><a class="brand" href="/"><i></i>{BRAND}</a><nav>{nav}</nav>{tools}</div></div>\n<nav class="tabbar">{tabbar}</nav>',
         ("""<footer><a href="/logout" style="margin-left:auto">Log out</a></footer>""" if is_public_host(host) else

@@ -26,12 +26,21 @@ const hero = document.querySelector('.hero');
 if (hero) {
   const slides = [...hero.querySelectorAll('.slide')], dots = [...hero.querySelectorAll('.dots button')];
   let n = 0, timer = null;
-  const show = k => {
-    slides[n].classList.remove('on'); if (dots[n]) dots[n].classList.remove('on');
-    n = (k + slides.length) % slides.length;
-    const img = slides[n].querySelector('img[data-src]');
+  let ticket = 0;
+  const show = async k => {
+    const to = (k + slides.length) % slides.length, mine = ++ticket;
+    if (to === n) return;
+    const img = slides[to].querySelector('img[data-src]');
     if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); }
+    const bg = slides[to].querySelector('img.bg');
+    if (bg) try { await bg.decode(); } catch (e) {}           // never fade in a picture that hasn't loaded
+    if (mine !== ticket) return;                                // a newer click/swipe won
+    for (const s of slides) s.classList.remove('prev');
+    slides[n].classList.replace('on', 'prev'); if (dots[n]) dots[n].classList.remove('on');
+    const was = slides[n];
+    n = to;
     slides[n].classList.add('on'); if (dots[n]) dots[n].classList.add('on');
+    setTimeout(() => { if (!was.classList.contains('on')) was.classList.remove('prev'); }, 1700);
     const next = slides[(n + 1) % slides.length].querySelector('img[data-src]');
     if (next) { const pre = new Image(); pre.src = next.dataset.src; }
   };
@@ -132,6 +141,7 @@ if (hs || kinds) {
     try { sessionStorage.setItem('hsearch', hs ? hs.value : ''); sessionStorage.setItem('hkind', kind); } catch (e) {}
   };
   try { if (hs) hs.value = sessionStorage.getItem('hsearch') || ''; kind = sessionStorage.getItem('hkind') || ''; } catch (e) {}
+  if (!kinds || ![...kinds.children].some(b => b.dataset.kind === kind)) kind = '';
   if (hs) {
     hs.addEventListener('input', apply);
     hs.addEventListener('keydown', e => { if (e.key === 'Escape') { hs.value = ''; apply(); } });

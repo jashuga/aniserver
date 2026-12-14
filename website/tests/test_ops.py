@@ -87,7 +87,7 @@ class ServiceStatus(unittest.TestCase):
         self.assertIn('<details class="svclog">', body)
         self.assertIn("boom &lt;b&gt;", body)
         self.assertNotIn("urlopen", body)
-        self.assertIn("1 down", body)
+        self.assertIn("TV (Kodi) is down", body)
 
 
 class StuckDownloads(unittest.TestCase):

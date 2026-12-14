@@ -13,7 +13,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from aniserver.config import CONF, KODI, MEDIA_ROOTS, OWNER, TV
+from aniserver.config import CONF, KODI, MEDIA_ROOTS, MOVIE_FOLDERS, OWNER, TV
 from aniserver.services import TORRENT_CATEGORIES, _JF_CACHE, _SWR, jellyfin, jf_maps, kodi_rpc, qbit, qbit_live, radarr, sonarr, swr
 from aniserver.manga import parse_release
 from aniserver.pages import img_url
@@ -339,6 +339,12 @@ def show_files(s):
     return files, eps
 
 
+def _under(path, folders):
+    """Is this Sonarr/Radarr path inside one of these library folders?"""
+    real = os.path.realpath(path or "/nonexistent")
+    return any(real == f or real.startswith(f.rstrip("/") + "/") for f in (os.path.realpath(str(x)) for x in folders))
+
+
 def hub_cards(with_files=True):
     """Everything added to Sonarr/Radarr, with live status (and, for My Shows, the downloaded episode files)."""
     jobs = {"series": (sonarr, "GET", "/series"), "queue": (sonarr, "GET", "/queue?pageSize=1000&includeEpisode=true"),
@@ -372,7 +378,7 @@ def hub_cards(with_files=True):
                                 "path": files[e["episodeFileId"]], "key": (e["seasonNumber"], e["episodeNumber"])})
             eps.sort(key=lambda x: (x["key"][0] == 0, x["key"]))      # specials (season 0) after the real episodes
         missing = max(0, (st.get("episodeCount") or 0) - (st.get("episodeFileCount") or 0))
-        cards.append({"kind": "show", "id": f"s{s['tvdbId']}", "title": s["title"], "year": s.get("year"),
+        cards.append({"kind": "show", "anime": s.get("seriesType") == "anime", "id": f"s{s['tvdbId']}", "title": s["title"], "year": s.get("year"),
                       "poster": posters.get(f"s{s['tvdbId']}") or poster_of(s.get("images")), "downloads": list(downloads.values()), "searching": searching,
                       "files": eps, "missing": missing, "next": s.get("nextAiring"), "added": s.get("added") or "",
                       "status": s.get("status"), "size": st.get("sizeOnDisk") or 0, "count": st.get("episodeFileCount") or 0})
@@ -381,7 +387,7 @@ def hub_cards(with_files=True):
         downloads = [{**queue_numbers(r, live), "eps": 1, "state": r.get("trackedDownloadState") or r.get("status")} for r in q]
         searching = any(m["id"] in ((c.get("body") or {}).get("movieIds") or []) for c in mcommands)
         files = [{"label": "Movie", "title": "", "path": m["movieFile"]["path"], "key": (0, 0)}] if m.get("hasFile") and m.get("movieFile") else []
-        cards.append({"kind": "movie", "id": f"m{m['tmdbId']}", "title": m["title"], "year": m.get("year"),
+        cards.append({"kind": "movie", "anime": _under(m.get("path"), MOVIE_FOLDERS), "id": f"m{m['tmdbId']}", "title": m["title"], "year": m.get("year"),
                       "poster": posters.get(f"m{m['tmdbId']}") or poster_of(m.get("images")), "downloads": downloads, "searching": searching, "files": files,
                       "missing": 0 if files else 1, "next": None, "added": m.get("added") or "", "status": m.get("status"),
                       "size": m.get("sizeOnDisk") or 0, "count": 1 if m.get("hasFile") else 0})

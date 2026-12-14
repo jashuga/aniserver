@@ -17,7 +17,7 @@ from pathlib import Path
 
 CONFIG_FILE = Path(os.environ.get("ANISERVER_CONFIG") or Path.home() / ".config/manga-request/config.json")
 MEDIA = Path.home() / "Media"
-COLORS = ["#ff7a1a", "#4f8cff", "#a78bfa", "#34d399", "#f472b6", "#facc15"]
+COLORS = ["#f5c842", "#4f8cff", "#a78bfa", "#34d399", "#f472b6", "#facc15"]
 CLIENT = 'MediaBrowser Client="aniserver setup", Device="aniserver", DeviceId="aniserver-setup", Version="1.0"'
 # name, default port, API version, required?
 ARR = (("Sonarr", 8989, "v3", True), ("Radarr", 7878, "v3", True), ("Prowlarr", 9696, "v1", False))

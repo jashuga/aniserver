@@ -21,7 +21,7 @@ def _folders(key, default):
 
 
 # the people (config.json "profiles": login name -> [display name, avatar color]); the first one is the owner
-PROFILES = {u: tuple(v) for u, v in (CONF.get("profiles") or {"me": ["Me", "#ff7a1a"]}).items()}
+PROFILES = {u: tuple(v) for u, v in (CONF.get("profiles") or {"me": ["Me", "#f5c842"]}).items()}
 OWNER = next(iter(PROFILES))
 REMOTE_NAMES = tuple(PROFILES)   # anyone here can get a login at /security; must match their Jellyfin user name
 
