@@ -1,5 +1,5 @@
 
-:root{--accent:#ff7a1a;color-scheme:dark}
+:root{--accent:#f5c842;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
 #player{position:fixed;inset:0;background:#000;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
@@ -83,7 +83,7 @@ opacity:0;transform:translateY(10px);transition:opacity .25s,transform .25s,bott
 #player.idle .upnext{bottom:36px}
 .upnext img{width:132px;aspect-ratio:16/9;object-fit:cover;border-radius:7px;flex:none;background:#222}
 .upnext .m{min-width:0;flex:1}
-.upnext small{color:#b5b5c0;font-size:11.5px;text-transform:uppercase;letter-spacing:.09em;font-weight:800}
+.upnext small{color:#b5b5c0;font-size:11.5px;font-weight:700}
 .upnext b{display:block;font-size:14px;margin:3px 0 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .upnext .go{background:#fff;color:#000;padding:8px 14px;border-radius:6px;font-weight:800;position:relative;overflow:hidden;display:inline-flex;gap:6px;align-items:center;font-size:14px}
 .upnext .go .ic{width:18px;height:18px}
@@ -96,13 +96,13 @@ gap:16px;max-height:min(64vh,540px);z-index:6;box-shadow:0 20px 70px rgba(0,0,0,
 transition:opacity .18s,transform .18s}
 .panel.show{opacity:1;pointer-events:auto;transform:none}
 .panel .col{min-width:200px;max-width:300px;overflow:auto;scrollbar-width:thin}
-.panel h5{margin:4px 10px 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9b9ba7}
+.panel h5{margin:4px 10px 8px;font-size:13px;font-weight:500;color:#98a1bb}
 .opt{display:flex;width:100%;text-align:left;gap:10px;padding:9px 10px;border-radius:8px;font-size:15px;align-items:center;justify-content:flex-start}
 .opt:hover{background:rgba(255,255,255,.08)}
 .opt .ck{width:18px;height:18px;flex:none;color:var(--accent);visibility:hidden}.opt.on .ck{visibility:visible}.opt.on{font-weight:700}
 .opt small{display:block;color:#9b9ba7;font-size:12.5px;font-weight:400}
 .panel .now{margin:0 10px 10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.06);font-size:13px;color:#d6d6de}
-.panel .now b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:2px}
+.panel .now b{display:block;font-size:12.5px;color:var(--accent);margin-bottom:2px}
 .JASSUB{position:absolute!important;left:0;top:0;width:100%;height:100%;pointer-events:none;transition:transform .3s ease}
 .JASSUB canvas{pointer-events:none}
 #player:not(.idle) .JASSUB{transform:translateY(calc(-1 * min(8vh,70px)))}

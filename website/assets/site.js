@@ -117,19 +117,26 @@ document.addEventListener('click', async e => {
   const ov = e.target.closest('.thero .ov');
   if (ov) ov.classList.toggle('open');
 });
-// My shows: filter the cards as you type (kept across the page's own refreshes)
-const hs = document.querySelector('.hsearch');
-if (hs) {
-  const cards = [...document.querySelectorAll('.hub .hcard')], none = document.querySelector('.hub-none');
+// My shows: filter the cards by kind (All / Shows / Movies) and as you type; both are kept across the page's own refreshes
+const hs = document.querySelector('.hsearch'), kinds = document.querySelector('.hkinds');
+if (hs || kinds) {
+  const cards = [...document.querySelectorAll('.hub .hcard')], heads = [...document.querySelectorAll('.hub .hubh')];
+  const none = document.querySelector('.hub-none');
+  let kind = '';
   const apply = () => {
-    const q = hs.value.trim().toLowerCase(); let shown = 0;
-    for (const c of cards) { c.hidden = !!q && !c.dataset.q.includes(q); shown += !c.hidden; }
+    const q = hs ? hs.value.trim().toLowerCase() : ''; let shown = 0;
+    for (const c of cards) { c.hidden = (!!q && !c.dataset.q.includes(q)) || (!!kind && c.dataset.kind !== kind); shown += !c.hidden; }
+    for (const h of heads) h.hidden = !cards.some(c => !c.hidden && c.dataset.g === h.dataset.g);
     if (none) none.hidden = shown > 0;
-    try { sessionStorage.setItem('hsearch', hs.value); } catch (e) {}
+    if (kinds) for (const b of kinds.children) { b.classList.toggle('on', b.dataset.kind === kind); b.setAttribute('aria-selected', b.dataset.kind === kind); }
+    try { sessionStorage.setItem('hsearch', hs ? hs.value : ''); sessionStorage.setItem('hkind', kind); } catch (e) {}
   };
-  try { hs.value = sessionStorage.getItem('hsearch') || ''; } catch (e) {}
-  hs.addEventListener('input', apply);
-  hs.addEventListener('keydown', e => { if (e.key === 'Escape') { hs.value = ''; apply(); } });
+  try { if (hs) hs.value = sessionStorage.getItem('hsearch') || ''; kind = sessionStorage.getItem('hkind') || ''; } catch (e) {}
+  if (hs) {
+    hs.addEventListener('input', apply);
+    hs.addEventListener('keydown', e => { if (e.key === 'Escape') { hs.value = ''; apply(); } });
+  }
+  if (kinds) kinds.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { kind = b.dataset.kind; apply(); } });
   apply();
 }
 const rf = document.querySelector('[data-refresh]');      // live pages reload themselves, but not while you're typing

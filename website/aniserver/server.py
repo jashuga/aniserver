@@ -28,9 +28,13 @@ from aniserver.library import library_ids, _download_names, _downloads_by_key, c
 from aniserver import ops, passkeys
 from aniserver.artwork import apply_anime_artwork, artwork_language, cached_image, set_user_artwork, user_artwork
 from aniserver.streaming import HEX32, LADDER, LADDER_HEVC, PLAYER_LOG, RATES_CACHE, REMOTE_MAX_BITRATE, STREAM_PATH, _FILE_PATHS, _FONT_NAMES, _RATES, abr_master, bitrate_profile, item_fonts, jellyfin_master_query, playinfo, save_progress, set_played, stop_transcode, stream_token, stream_token_ok, tokenize_playlist, tv_play_item
-from aniserver.pages import VIEWER, shown, ASSET_FILES, ICON_TAGS, IMG_CACHE_BYTES, media_details_html, media_poster_html, IMG_WIDTHS, PLAY_OVERLAY, SEARCH_ICON, _IMG_CACHE, _IMG_LOCK, asset, backdrop_of, delete_button, details_html, ecard, ep_code, esc, fmt_runtime, fmt_size, icon, jump_icon, logo_of, meta_bits, meta_html, msg_html, page, pcard, poster_html, poster_of_item, progress_pct, row_html, thumb_of, time_left, tv_button, year_span
+from aniserver.pages import VIEWER, anilist_title, shown, ASSET_FILES, ICON_TAGS, IMG_CACHE_BYTES, media_details_html, media_poster_html, IMG_WIDTHS, PLAY_OVERLAY, SEARCH_ICON, _IMG_CACHE, _IMG_LOCK, asset, backdrop_of, delete_button, details_html, ecard, ep_code, esc, fmt_runtime, fmt_size, icon, jump_icon, logo_of, meta_bits, meta_html, msg_html, page, pcard, poster_html, poster_of_item, progress_pct, row_html, thumb_of, time_left, tv_button, year_span
 
 # ---------- HTTP ----------
+
+def plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "HTPCRequests"
@@ -409,10 +413,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def watch_buttons(self, path, label):
         q = urllib.parse.urlencode({"p": path})
-        return (f'<a class="btn icon" href="/go?{html.escape(q)}" title="Play it here">▶ Watch</a>'
+        return (f'<span class="wb"><a class="btn icon" href="/go?{html.escape(q)}" title="Play it here">▶ Watch</a>'
                 + (f'<form class="inline" method="post" action="/tv/play"><input type="hidden" name="p" value="{html.escape(path)}">'
                    f'<input type="hidden" name="label" value="{html.escape(label)}"><input type="hidden" name="back" value="/shows">'
-                   f'<button class="ghost icon" title="Starts playing on the living-room TV (Kodi)">📺 Play on TV</button></form>' if TV else ""))
+                   f'<button class="ghost icon" title="Starts playing on the living-room TV (Kodi)">📺 Play on TV</button></form>' if TV else "") + "</span>")
 
     def shows_page(self, qs):
         try:
@@ -434,7 +438,11 @@ class Handler(BaseHTTPRequestHandler):
         focus = (qs.get("focus") or [""])[0]
         busy = any(c["downloads"] or c["searching"] for c in cards)
         out = []
+        fresh = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 14 * 86400))
         for c in cards:
+            group = 2 if c["added"][:19] > fresh else 3      # 1 watching · 2 new · 3 the rest (downloads count as new)
+            if c["downloads"] or c["searching"]:
+                group = 2
             if c["downloads"]:
                 size = sum(d["size"] for d in c["downloads"]) or 1
                 pct = 100 * (size - sum(d["left"] for d in c["downloads"])) / size
@@ -446,9 +454,9 @@ class Handler(BaseHTTPRequestHandler):
             elif c["searching"]:
                 status = '<div class="status busy"><span class="spin"></span>Searching for the best release…</div>'
             elif c["files"] and not c["missing"]:
-                status = (f'<div class="status ok">✓ {"Ready to watch" if c["kind"] == "movie" else str(len(c["files"])) + " episodes ready"}</div>')
+                status = f'<div class="status ok">✓ {"Ready to watch" if c["kind"] == "movie" else plural(len(c["files"]), "episode") + " ready"}</div>'
             elif c["files"]:
-                status = f'<div class="status ok">✓ {len(c["files"])} episodes ready</div><div class="status">{c["missing"]} more wanted, waiting for a release</div>'
+                status = f'<div class="status ok">✓ {plural(len(c["files"]), "episode")} ready</div><div class="status">{c["missing"]} more wanted, waiting for a release</div>'
             elif c["kind"] == "movie" and c["status"] in ("announced", "inCinemas", "tba"):
                 status = '<div class="status">Not released for home viewing yet. It downloads automatically once it is.</div>'
             else:
@@ -459,15 +467,17 @@ class Handler(BaseHTTPRequestHandler):
             if c["files"]:
                 if c["kind"] == "movie":
                     f = c["files"][0]
+                    if os.path.realpath(f["path"]) in resumes:
+                        group = 1
                     body = f'<div class="nextup"><div class="n"><b>Movie</b>{html.escape(c["title"])}</div>{self.watch_buttons(f["path"], c["title"])}</div>'
                 else:
                     real = lambda e: os.path.realpath(e["path"])
                     resume = next((e for e in c["files"] if real(e) in resumes), None)
                     nxt = next((e for e in c["files"] if real(e) in nu), None)
                     if resume:
-                        pick, tag = resume, f"Continue ({resumes[real(resume)]:.0f}% watched)"
+                        pick, tag, group = resume, f"Continue ({resumes[real(resume)]:.0f}% watched)", 1
                     elif nxt:
-                        pick, tag = nxt, "Next up"
+                        pick, tag, group = nxt, "Next up", 1
                     else:
                         pick, tag = c["files"][0], "Start watching"
 
@@ -475,22 +485,34 @@ class Handler(BaseHTTPRequestHandler):
                             f'{self.watch_buttons(pick["path"], c["title"] + " " + pick["label"])}</div>')
                     if len(c["files"]) > 1:
                         rows = "".join(f'<div class="ep"><span class="n">{html.escape(e["label"])} · {html.escape(e["title"])}</span>'
-                                       f'{self.watch_buttons(e["path"], c["title"] + " " + e["label"])}</div>' for e in reversed(c["files"]))
+                                       f'{self.watch_buttons(e["path"], c["title"] + " " + e["label"])}</div>' for e in [*reversed([e for e in c["files"] if e["key"][0]]), *[e for e in c["files"] if not e["key"][0]]])
                         body += f'<details><summary>All episodes ({len(c["files"])})</summary>{rows}</details>'
             q = html.escape(f"{c['title']} {shown(c['title'], key=c['id'])}".lower())
-            out.append(f"""<div class="hcard{' focus' if focus and focus == c['title'] else ''}" id="card-{c['id']}" data-q="{q}">
+            out.append((group, f"""<div class="hcard{' focus' if focus and focus == c['title'] else ''}" id="card-{c['id']}" data-q="{q}" data-kind="{c['kind']}" data-g="{group}">
 <img src="{html.escape(c['poster'])}" alt="" loading="lazy"><div class="info"><h3>{f'<a href="/title/{jf_ids[c["id"]]}">{html.escape(shown(c["title"], key=c["id"]))}</a>' if c["id"] in jf_ids else html.escape(shown(c['title'], key=c['id']))}{f' <span class="muted" style="font-weight:400">({c["year"]})</span>' if c['year'] else ''}</h3>
-{status}{body}</div><div class="hact">{delete_button(c, c["title"])}</div></div>""")
+{status}{body}</div><div class="hact">{delete_button(c, c["title"])}</div></div>"""))
         if focus:   # bring the just-added show to the top
-            out.sort(key=lambda h: f'>{html.escape(focus)}' not in h and f'>{html.escape(focus)} <' not in h)
+            out = [(0 if f'>{html.escape(focus)}' in h or f'>{html.escape(focus)} <' in h else g, h) for g, h in out]
+        out.sort(key=lambda gh: gh[0])        # stable: keeps the newest-added order inside each group
+        heads = {1: "Watching", 2: "New and downloading", 3: "Everything else"}
+        grid, last = [], None
+        for g, h in out:
+            if g != last and g in heads and len({x for x, _ in out}) > 1:
+                grid.append(f'<h3 class="hubh" data-g="{g}">{heads[g]}</h3>')
+            grid.append(h)
+            last = g
         refresh = '<div hidden data-refresh="15"></div>' if busy or focus else ""     # site.js: not while you're searching
         empty = '<p class="muted">Nothing added yet. Find something on the <a href="/anime">Anime</a> tab.</p>'
         shows_n, movies_n = sum(c["kind"] != "movie" for c in cards), sum(c["kind"] == "movie" for c in cards)
         count = f'<span class="muted">{shows_n} show{"s" * (shows_n != 1)} · {movies_n} movie{"s" * (movies_n != 1)}</span>' if cards else ""
+        kinds = (f'<div class="subtabs hkinds" role="tablist"><button type="button" class="on" data-kind="">All</button>'
+                 f'<button type="button" data-kind="show">Shows <span>{shows_n}</span></button>'
+                 f'<button type="button" data-kind="movie">Movies <span>{movies_n}</span></button></div>' if shows_n and movies_n else "")
+        count = "" if kinds else count
         search = ('<input type="search" class="hsearch" placeholder="Search my shows" aria-label="Search my shows" autocomplete="off">'
                   if len(cards) > 1 else "")
         return (f'{refresh}<a id="top"></a>{msg_html(qs)}{self.downloading_now()}<div class="pagehead"><h2>My shows</h2>{count}{search}</div>'
-                f'<div class="hub">{"".join(out) if out else empty}</div><p class="muted hub-none" hidden>No shows match.</p>'
+                f'{kinds}<div class="hub">{"".join(grid) if grid else empty}</div><p class="muted hub-none" hidden>No shows match.</p>'
                 f'<p class="hint">{"Updates automatically every 15 seconds while something is searching or downloading. " if busy else ""}'
                 f'▶ Watch plays it right here{" · 📺 Play on TV starts it on the TV" if TV else ""}.</p>')
 
@@ -749,6 +771,8 @@ and it keeps working even if the browser forgets you.</p>{f'<ul class="pklist">{
 <a class="btn play" href="/anime">Browse anime</a></section>"""
 
         rows = []
+        seen_cw = set()      # Jellyfin can hold several half-watched episodes of one show: keep the latest only
+        res = [e for e in res if (e.get("SeriesId") or e["Id"]) not in seen_cw and not seen_cw.add(e.get("SeriesId") or e["Id"])]
         cw = [ecard(e, shown(e.get("SeriesName") or e.get("Name"), e.get("SeriesId") or e.get("Id")), " · ".join(x for x in (ep_code(e), time_left(e)) if x)) for e in res]
         started = {e.get("SeriesId") for e in res}
         cw += [ecard(e, shown(e.get("SeriesName") or "", e.get("SeriesId")), f"{ep_code(e)} · {e.get('Name') or ''}", tag="Next")
@@ -806,7 +830,7 @@ and it keeps working even if the browser forgets you.</p>{f'<ul class="pklist">{
             nxt = m.get("nextAiringEpisode")
             sub = f"Episode {nxt['episode']} soon" if nxt else (", ".join((m.get("genres") or [])[:2]))
             badge = "In library" if c["state"] in ("have", "movie_done") else ""
-            trend.append(pcard("/anime?" + urllib.parse.urlencode({"q": title_of(m), "open": m["id"]}), cover, title_of(m), sub, badge))
+            trend.append(pcard("/anime?" + urllib.parse.urlencode({"q": title_of(m), "open": m["id"]}), cover, anilist_title(m), sub, badge))
         rows.append(row_html("Trending this season", trend, "tall", ("/anime", "Browse all")))
         return f'{hero}<div class="rows{" flat" if not heroes else ""}">{"".join(rows)}</div>'
 

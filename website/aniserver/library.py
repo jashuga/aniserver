@@ -370,7 +370,7 @@ def hub_cards(with_files=True):
                 if e.get("hasFile") and e.get("episodeFileId") in files:
                     eps.append({"label": f"S{e['seasonNumber']:02d}E{e['episodeNumber']:02d}", "title": e.get("title") or "",
                                 "path": files[e["episodeFileId"]], "key": (e["seasonNumber"], e["episodeNumber"])})
-            eps.sort(key=lambda x: x["key"])
+            eps.sort(key=lambda x: (x["key"][0] == 0, x["key"]))      # specials (season 0) after the real episodes
         missing = max(0, (st.get("episodeCount") or 0) - (st.get("episodeFileCount") or 0))
         cards.append({"kind": "show", "id": f"s{s['tvdbId']}", "title": s["title"], "year": s.get("year"),
                       "poster": posters.get(f"s{s['tvdbId']}") or poster_of(s.get("images")), "downloads": list(downloads.values()), "searching": searching,

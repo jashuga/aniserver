@@ -1,6 +1,7 @@
 """HTML building blocks: the page frame, cards, rows, icons, artwork URLs, and the hashed CSS/JS assets."""
 import gzip
 import hashlib
+import re
 import html
 import threading
 import time
@@ -26,6 +27,11 @@ VIEWER = threading.local()      # per request: .art = the viewer's artwork pick 
 def shown(name, jf_id=None, key=None):
     """A title as this viewer wants it: romaji with Japanese artwork, else the English name."""
     return romaji_title(name, jf_id, key, getattr(VIEWER, "pick", "english"))
+
+
+def anilist_title(m):
+    """An AniList entry's title in the viewer's language, like shown() does for the library."""
+    return (getattr(VIEWER, "pick", "") == "japanese" and m["title"].get("romaji")) or title_of(m)
 
 
 def img_url(item_id, kind, w, tag=None):
@@ -171,7 +177,7 @@ def page(body, active="", host="", title="aniserver", full=False, user=None):
 <a href="/logout" style="margin-left:auto">Log out</a></footer>"""))
     main = f'<main class="full">{body}</main>' if full else f'<div class="wrap">{body}</div>'
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0e0e11">{ICON_TAGS}
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0f1c">{ICON_TAGS}
 <title>{html.escape(title)}</title><link rel="stylesheet" href="{asset('site.css')}"></head><body class="{'full' if full else ''}">{chrome[0]}{main}{chrome[1]}
 <dialog id="details"></dialog><script src="{asset('site.js')}"></script>
 <script type="speculationrules">{{"prerender": [{{"where": {{"or": [{{"href_matches": "/title/*"}}, {{"href_matches": "/"}}]}}, "eagerness": "moderate"}}]}}</script></body></html>"""
@@ -215,7 +221,7 @@ def poster_html(c, n):
     left = f'<span class="chip tl">{html.escape(FORMAT_LABEL.get(m["format"], m["format"]))}</span>'
     return f"""<button class="poster" data-t="t{n}" data-al="{m['id']}" type="button">
 <div class="img"><img src="{html.escape(cover)}" alt="" loading="lazy">{left}{right}</div>
-<div class="t">{html.escape(title_of(m))}</div><div class="m">{html.escape(sub)}</div></button>"""
+<div class="t">{html.escape(anilist_title(m))}</div><div class="m">{html.escape(sub)}</div></button>"""
 
 
 def play_links(jf, movie):
@@ -235,11 +241,11 @@ def details_html(c, n, back, host):
     cover = (m.get("coverImage") or {}).get("extraLarge") or (m.get("coverImage") or {}).get("large") or ""
     color = (m.get("coverImage") or {}).get("color") or "#2a2a33"
     banner = (f'background-image:url({html.escape(m["bannerImage"])})' if m.get("bannerImage")
-              else f"background:linear-gradient(135deg,{html.escape(color)},#0e0e11)")
+              else f"background:linear-gradient(135deg,{html.escape(color)},#0b0f1c)")
     facts = []
     for x in (FORMAT_LABEL.get(m["format"], m["format"]), season_label(c),
               m.get("seasonYear") or (m.get("startDate") or {}).get("year"),
-              f"{m['episodes']} episodes" if m.get("episodes") else None,
+              (f"{m['episodes']} episode" + "s" * (m['episodes'] != 1)) if m.get("episodes") else None,
               (m.get("status") or "").replace("_", " ").title() or None,
               f"★ {m['averageScore']}%" if m.get("averageScore") else None,
               ", ".join(s["name"] for s in (m.get("studios") or {}).get("nodes", [])[:2]) or None):
@@ -308,7 +314,7 @@ def media_poster_html(c, n):
 
 def media_details_html(c, n, back):
     banner = (f'background-image:url({html.escape(c["fanart"])})' if c["fanart"]
-              else "background:linear-gradient(135deg,#2a2a33,#0e0e11)")
+              else "background:linear-gradient(135deg,#1c2439,#0b0f1c)")
     facts = [x for x in ("Movie" if c["kind"] == "movie" else "TV series", c["year"],
                          fmt_runtime(c["runtime"] * 600_000_000) if c.get("runtime") else None,
                          f'{c["seasons"]} season{"s" if c["seasons"] != 1 else ""}' if c.get("seasons") else None,
@@ -385,19 +391,22 @@ ASSET_URLS, ASSET_FILES = {}, {}
 
 
 ASSET_DIR = Path(__file__).resolve().parent.parent / "assets"          # the site's own CSS and JavaScript
-ASSET_TYPES = {".css": "text/css", ".js": "text/javascript"}
+ASSET_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"}
 
 
 def asset(name):
-    """URL of a stylesheet/script in assets/, served as a long-cached file whose name carries a hash of its content (so
-    it is downloaded once, and again only after it changes) instead of being repeated inside every page."""
+    """URL of a stylesheet/script/font in assets/, served as a long-cached file whose name carries a hash of its content (so
+    it is downloaded once, and again only after it changes) instead of being repeated inside every page. Stylesheets name
+    other assets as url(asset:<file>), which becomes that file's hashed URL (fonts are hashed first for that)."""
     if not ASSET_URLS:
-        for f in sorted(ASSET_DIR.iterdir()):
-            if f.suffix in ASSET_TYPES:
-                data = f.read_bytes()
-                url = f"/assets/{f.stem}.{hashlib.sha256(data).hexdigest()[:12]}{f.suffix}"
-                ASSET_URLS[f.name] = url
-                ASSET_FILES[url] = (data, gzip.compress(data, 9), ASSET_TYPES[f.suffix] + "; charset=utf-8")
+        files = sorted((f for f in ASSET_DIR.iterdir() if f.suffix in ASSET_TYPES), key=lambda f: (f.suffix == ".css", f.name))
+        for f in files:
+            data = f.read_bytes()
+            if f.suffix == ".css":
+                data = re.sub(rb"asset:([\w.-]+)", lambda m: ASSET_URLS[m.group(1).decode()].encode(), data)
+            url = f"/assets/{f.stem}.{hashlib.sha256(data).hexdigest()[:12]}{f.suffix}"
+            ASSET_URLS[f.name] = url
+            ASSET_FILES[url] = (data, gzip.compress(data, 9), ASSET_TYPES[f.suffix])
     return ASSET_URLS[name]
 
 
@@ -444,7 +453,7 @@ def pcard(href, img, t1, t2="", badge="", dl_html=""):
 def row_html(title, cards, kind="wide", link=None):
     if not cards:
         return ""
-    more = f'<a href="{esc(link[0])}">{esc(link[1])} ›</a>' if link else ""
+    more = f'<a href="{esc(link[0])}">{esc(link[1])}</a>' if link else ""
     return (f'<section class="row"><h2>{esc(title)}{more}</h2>'
             f'<button class="nav-arrow l" aria-label="Scroll left">{icon("left")}</button>'
             f'<div class="rail {kind}">{"".join(cards)}</div>'
