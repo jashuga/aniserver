@@ -19,7 +19,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from aniserver.config import CONF, HOME_NETWORKS, JELLYFIN, OWNER, PROFILES, REMOTE_NAMES, STATIC, TV
-from aniserver.services import POOL, _JF_CACHE, home_public_ip, jellyfin, jf_item, jf_maps, jf_uid, swr
+from aniserver.services import POOL, _JF_CACHE, home_public_ip, jellyfin, jf_item, jf_maps, jf_uid, swr, graphql
 from aniserver.auth import PENDING, REMOTE_COOKIE, REMOTE_SESSION_DAYS, TRUST_COOKIE, change_jellyfin_password, change_website_password, check_password, cookie_flags, hash_password, note_login, record_fail, remote_token, remote_token_user, remote_users, save_remote_users, session_cookies, too_many_fails, totp_ok
 from aniserver.anime import anime_add, anime_search, movie_add, title_of, trending, trending_cached
 from aniserver import media
@@ -28,7 +28,7 @@ from aniserver.library import library_ids, _download_names, _downloads_by_key, c
 from aniserver import ops, passkeys
 from aniserver.artwork import apply_anime_artwork, artwork_language, cached_image, set_user_artwork, user_artwork
 from aniserver.streaming import HEX32, LADDER, LADDER_HEVC, PLAYER_LOG, RATES_CACHE, REMOTE_MAX_BITRATE, STREAM_PATH, _FILE_PATHS, _FONT_NAMES, _RATES, abr_master, bitrate_profile, item_fonts, jellyfin_master_query, playinfo, save_progress, set_played, stop_transcode, stream_token, stream_token_ok, tokenize_playlist, tv_play_item
-from aniserver.pages import VIEWER, anilist_title, shown, ASSET_FILES, ICON_TAGS, IMG_CACHE_BYTES, media_details_html, media_poster_html, IMG_WIDTHS, PLAY_OVERLAY, SEARCH_ICON, _IMG_CACHE, _IMG_LOCK, asset, backdrop_of, delete_button, details_html, ecard, ep_code, esc, fmt_runtime, fmt_size, icon, jump_icon, logo_of, meta_bits, meta_html, msg_html, page, pcard, poster_html, poster_of_item, progress_pct, row_html, thumb_of, time_left, tv_button, year_span
+from aniserver.pages import VIEWER, anilist_title, shown, ASSET_FILES, ICON_TAGS, IMG_CACHE_BYTES, media_details_html, media_poster_html, IMG_WIDTHS, PLAY_OVERLAY, SEARCH_ICON, _IMG_CACHE, _IMG_LOCK, asset, backdrop_of, delete_button, details_html, img_url, ecard, ep_code, esc, fmt_runtime, fmt_size, icon, jump_icon, logo_of, meta_bits, meta_html, msg_html, page, pcard, poster_html, poster_of_item, progress_pct, row_html, thumb_of, time_left, tv_button, year_span
 
 # ---------- HTTP ----------
 
@@ -518,8 +518,9 @@ class Handler(BaseHTTPRequestHandler):
         count = "" if kinds else count
         search = ('<input type="search" class="hsearch" placeholder="Search my shows" aria-label="Search my shows" autocomplete="off">'
                   if len(cards) > 1 else "")
-        return (f'{refresh}<a id="top"></a>{msg_html(qs)}{self.downloading_now()}<div class="pagehead"><h2>My shows</h2>{count}{search}</div>'
-                f'{kinds}<div class="hub">{"".join(grid) if grid else empty}</div><p class="muted hub-none" hidden>No shows match.</p>'
+        head = f'<div class="pbrow">{kinds}{search}</div>' if kinds or search else ""
+        return (f'{refresh}<a id="top"></a>{self.band("My shows", self.library_art(), (count and f"<p>{count}</p>") + head)}{msg_html(qs)}{self.downloading_now()}'
+                f'<div class="hub">{"".join(grid) if grid else empty}</div><p class="muted hub-none" hidden>No shows match.</p>'
                 f'<p class="hint">{"Updates automatically every 15 seconds while something is searching or downloading. " if busy else ""}'
                 f'▶ Watch plays it right here{" · 📺 Play on TV starts it on the TV" if TV else ""}.</p>')
 
@@ -1247,15 +1248,52 @@ id: location.pathname.split('/').pop(), msg: String(e.reason && (e.reason.stack 
             return self.send_json({"ok": False, "msg": f"That didn't work: {e}"}, 500)
         return self.send_json({"ok": False, "msg": "Unknown action"}, 404)
 
+    def band(self, title, art, inner=""):
+        """The artwork banner at the top of a browse page: the page's name and its search box over a darkened picture."""
+        bg = f'<img class="bg" src="{esc(art)}" alt="" fetchpriority="high">' if art else ""
+        return f'<section class="pband{"" if art else " plain"}">{bg}<div class="pbc"><h1>{esc(title)}</h1>{inner}</div></section>'
+
+    def library_art(self, watching=True):
+        """A backdrop from the library: what this person is watching (else the newest show)."""
+        try:
+            uid = jf_uid(self.user)
+            if watching:
+                for e in resume_items(uid) + nextup_items(uid):
+                    sid = e.get("SeriesId") or e.get("Id")
+                    if sid:
+                        return img_url(sid, "Backdrop", 1920)
+            lib = [i for i in library(uid) if i.get("BackdropImageTags")]
+            lib.sort(key=lambda i: i.get("DateCreated") or "", reverse=True)
+            return backdrop_of(lib[0]) if lib else ""
+        except Exception:
+            return ""
+
+    @staticmethod
+    def manga_art():
+        """The banner of the most popular manga on AniList right now (cached for an hour)."""
+        query = "query{Page(perPage:10){media(type:MANGA,sort:TRENDING_DESC,isAdult:false){bannerImage}}}"
+        try:
+            return swr("manga-art", 3600, lambda: next((m["bannerImage"] for m in graphql(query)["Page"]["media"] if m.get("bannerImage")), ""), 86400)
+        except Exception:
+            return ""
+
     def anime_page(self, qs):
         q = (qs.get("q") or [""])[0].strip()
-        form = f"""{msg_html(qs)}<form class="search" method="get" action="/anime">
+        search = f"""<form class="search" method="get" action="/anime">
 <div class="bigsearch">{SEARCH_ICON}<input type="text" name="q" value="{html.escape(q)}"
 placeholder="Search anime: re zero, jjk, frieren, fmab…" autocomplete="off" {'' if q else 'autofocus'}></div>
 <button type="submit">Search</button></form>
 <p class="hint">Tap a show to see details and add it. Sonarr then downloads it in the best quality it can find.</p>"""
         try:
-            cards = anime_search(q) if q else trending_cached()
+            trend = trending_cached()
+        except Exception:
+            trend = []
+        art = next((c["m"]["bannerImage"] for c in trend if c["m"].get("bannerImage")), "")
+        form = self.band("Anime", art, search) + msg_html(qs)
+        try:
+            cards = anime_search(q) if q else trend
+            if not q and not cards:
+                raise RuntimeError("AniList didn't answer")
         except Exception as e:
             return form + f'<div class="msg err">Couldn\'t load anime: {html.escape(str(e))}</div>'
         if not cards:
@@ -1272,11 +1310,17 @@ placeholder="Search anime: re zero, jjk, frieren, fmab…" autocomplete="off" {'
     def media_page(self, qs):
         """Movies & TV: search Radarr/Sonarr's catalogs, or browse what's trending (Radarr's discover lists)."""
         q = (qs.get("q") or [""])[0].strip()
-        form = f"""{msg_html(qs)}<form class="search" method="get" action="/movies">
+        search = f"""<form class="search" method="get" action="/movies">
 <div class="bigsearch">{SEARCH_ICON}<input type="text" name="q" value="{html.escape(q)}"
 placeholder="Search movies and TV: severance, dune, the office…" autocomplete="off" {'' if q else 'autofocus'}></div>
 <button type="submit">Search</button></form>
 <p class="hint">Movies and TV that aren't anime. Tap one to add it; it downloads in the best 1080p quality it can find.</p>"""
+        try:
+            disc = media.discover_cached()
+        except Exception:
+            disc = {"trending": [], "popular": [], "because": []}
+        art = next((c["fanart"] for c in disc["trending"] + disc["popular"] if c.get("fanart")), "")
+        form = self.band("Movies & TV", art, search) + msg_html(qs)
         back = "/movies?" + urllib.parse.urlencode({"q": q}) if q else "/movies"
         try:
             if q:
@@ -1284,7 +1328,7 @@ placeholder="Search movies and TV: severance, dune, the office…" autocomplete=
                 if not any(cards for _, cards in sections):
                     return form + '<p class="muted">Nothing found. Try another spelling or a shorter name.</p>'
             else:
-                d = media.discover_cached()
+                d = disc if disc["trending"] or disc["popular"] else media.discover_cached()
                 sections = [("Trending movies", d["trending"]), ("Popular movies", d["popular"]),
                             ("Because of what's in the library", d["because"][:24])]
         except Exception as e:
@@ -1299,8 +1343,11 @@ placeholder="Search movies and TV: severance, dune, the office…" autocomplete=
                 c["jf"] = ids.get(("m" if c["kind"] == "movie" else "s") + str(c["id"]))
                 templates.append(media_details_html(c, n, back))
                 n += 1
-            out.append(f'<h2>{html.escape(heading)}</h2><div class="posters">{"".join(posters)}</div>{"".join(templates)}')
-        return form + "".join(out)
+            if q:      # search results: a full-width grid
+                out.append(f'<h2>{html.escape(heading)}</h2><div class="posters">{"".join(posters)}</div>{"".join(templates)}')
+            else:      # browsing: rows like Home
+                out.append(row_html(heading, posters, "tall") + "".join(templates))
+        return form + (f'<div class="bleed">{"".join(out)}</div>' if not q else "".join(out))
 
     def login_form(self, qs):
         err = f'<div class="msg err">{html.escape(qs["err"][0])}</div>' if "err" in qs else ""
@@ -1394,7 +1441,7 @@ the website asks for a username, the remote password set here, and a 6-digit cod
         q = (qs.get("q") or [""])[0].strip()
         # hidden "0" + checkbox "1": the checkbox is ticked when any submitted value is "1"; default on
         digital = "1" in (qs.get("digital") or ["1"])
-        form = f"""{msg_html(qs)}{self.manga_tabs("/manga")}
+        form = self.band("Manga", self.manga_art(), self.manga_tabs("/manga")) + f"""{msg_html(qs)}
 <form class="search" method="get" action="/manga" style="flex-wrap:wrap">
 <div class="bigsearch">{SEARCH_ICON}<input type="text" name="q" value="{html.escape(q)}" placeholder="Search manga by English title, e.g. Gachiakuta" {'' if q else 'autofocus'}></div>
 <button type="submit">Search</button>
@@ -1431,11 +1478,11 @@ the website asks for a username, the remote password set here, and a 6-digit cod
         except Exception as e:
             return f'<div class="msg err">Couldn\'t reach qBittorrent: {html.escape(str(e))}</div>'
         if not fl:
-            return msg_html(qs) + self.manga_tabs("/following") + '<p class="muted">Not following anything yet. Use Follow next to a manga search result.</p>'
+            return self.band("Manga", self.manga_art(), self.manga_tabs("/following")) + msg_html(qs) + '<p class="muted">Not following anything yet. Use Follow next to a manga search result.</p>'
         rows = "".join(f"""<tr><td class="title">{html.escape(f["series"])}</td><td>{html.escape(f["uploader"]) or '<span class="muted">any</span>'}</td>
 <td class="act"><form method="post" action="/unfollow"><input type="hidden" name="series" value="{html.escape(f["series"])}">
 <input type="hidden" name="back" value="/following"><button class="ghost small">Unfollow</button></form></td></tr>""" for f in fl)
-        return msg_html(qs) + self.manga_tabs("/following") + f"""<div class="card scroll"><table><thead><tr><th>Series</th><th>Uploader</th><th></th></tr></thead>
+        return self.band("Manga", self.manga_art(), self.manga_tabs("/following")) + msg_html(qs) + f"""<div class="card scroll"><table><thead><tr><th>Series</th><th>Uploader</th><th></th></tr></thead>
 <tbody>{rows}</tbody></table></div><p class="hint">New single volumes (e.g. “v13 … (Digital)”) are checked every hour and download automatically.</p>"""
 
 

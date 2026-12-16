@@ -403,3 +403,34 @@ font-weight:600;opacity:0;transition:.25s;z-index:60;pointer-events:none;max-wid
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .hkinds{max-width:100%;overflow-x:auto;scrollbar-width:none}.hkinds button{flex:none}
 .drive.low .free strong{color:var(--warn)}
+
+/* One frame for every page: the header floats over the top (solid once you scroll), content uses Home's side margins */
+.top .in{max-width:none;padding:12px var(--gut)}
+.wrap{max-width:none;padding:92px var(--gut) 40px}
+footer{max-width:none;margin:0 var(--gut);padding:18px 0 40px}
+.top.over:not(.solid){backdrop-filter:none}
+/* the artwork banner on browse pages: bleeds past the margins and up under the header */
+.pband{position:relative;margin:-92px calc(-1*var(--gut)) 28px;min-height:clamp(300px,36vh,400px);display:flex;align-items:flex-end;overflow:hidden;background:var(--card)}
+.pband .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%}
+.pband::after{content:"";position:absolute;inset:0;pointer-events:none;
+background:linear-gradient(90deg,rgba(11,15,28,.92) 0%,rgba(11,15,28,.55) 45%,rgba(11,15,28,.15) 80%),linear-gradient(0deg,var(--bg) 0%,rgba(11,15,28,.55) 30%,rgba(11,15,28,.2) 70%,rgba(11,15,28,.55) 100%)}
+.pband.plain{min-height:220px;background:linear-gradient(160deg,var(--card2),var(--bg))}.pband.plain::after{display:none}
+.pbc{position:relative;z-index:2;width:100%;padding:110px var(--gut) 22px}
+.pbc h1{margin:0 0 16px;font-size:clamp(34px,4.6vw,58px);line-height:1;font-weight:700;letter-spacing:-.02em;text-shadow:0 2px 18px rgba(0,0,0,.45)}
+.pbc>p{margin:-8px 0 14px;color:#d6dae6}
+.pbc form.search{max-width:760px;margin-bottom:8px}.pbc .hint{margin:4px 0 0;color:#c3c9d8}
+.pbc .bigsearch input{background:rgba(19,26,44,.82);backdrop-filter:blur(10px);border-color:rgba(255,255,255,.14)}
+.pbc .subtabs{margin:0;background:rgba(19,26,44,.7);backdrop-filter:blur(10px)}
+.pbrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.pbrow .hsearch{margin-left:auto;background:rgba(19,26,44,.82);backdrop-filter:blur(10px)}
+/* rows inside a normal page reach the screen edges like on Home */
+.bleed{margin:0 calc(-1*var(--gut))}.bleed .row h2{font-size:clamp(17px,1.55vw,21px)}
+.bleed .poster .t{font-size:14.5px}
+.hub{grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr))}
+.posters{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+@media (max-width:700px){
+  .wrap{padding-top:64px}.pband{margin-top:-64px;min-height:280px}.pbc{padding:90px var(--gut) 18px}
+  .pbc h1{font-size:34px;margin-bottom:12px}.pbc .hint{display:none}
+  .pbrow .hsearch{margin-left:0;width:100%}
+}
+.pbrow .hkinds{margin:0}
+.bigsearch svg{z-index:1;pointer-events:none}

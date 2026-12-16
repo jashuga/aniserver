@@ -168,7 +168,7 @@ def page(body, active="", host="", title="aniserver", full=False, user=None):
               if user and user == OWNER else "")                         # the owner's Server page
     tools = f'<div class="tools">{server}{avatar}</div>'
     chrome = ("", "") if not active else (
-        f'<div class="top{" over" if full else ""}"><div class="in"><a class="brand" href="/"><i></i>{BRAND}</a><nav>{nav}</nav>{tools}</div></div>\n<nav class="tabbar">{tabbar}</nav>',
+        f'<div class="top over"><div class="in"><a class="brand" href="/"><i></i>{BRAND}</a><nav>{nav}</nav>{tools}</div></div>\n<nav class="tabbar">{tabbar}</nav>',
         ("""<footer><a href="/logout" style="margin-left:auto">Log out</a></footer>""" if is_public_host(host) else
          f"""<footer><span>Open:</span><a href="http://{h}:8096" target="_blank" rel="noopener">Jellyfin ↗</a>
 <a href="http://{h}:25600" target="_blank" rel="noopener">Read manga (Komga) ↗</a>
