@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import threading
 import time
 import urllib.error
@@ -202,6 +203,18 @@ def wait_gone(folder, timeout=120):
         time.sleep(2)
 
 
+def finish_delete(folder, title, who):
+    """If Sonarr/Radarr didn't manage to delete a title's folder (their recycle bin sits on the internal drive, so a title on
+    the external one is copied across, and a failed copy leaves everything in place: Link Click, 2026-12-07), delete the
+    folder ourselves. Only a folder inside the library, and only after the title itself is already gone from Sonarr/Radarr."""
+    real = os.path.realpath(folder)
+    if not os.path.isdir(real) or not any(real.startswith(r.rstrip("/") + "/") for r in MEDIA_ROOTS):
+        return
+    shutil.rmtree(real)
+    with DELETE_LOG.open("a") as f:
+        f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {who}: removed what Sonarr/Radarr left of {title} in {real}\n")
+
+
 def remove_from_jellyfin(folder):
     """Take a deleted title out of Jellyfin. A library scan doesn't reliably drop it (How to Lose a Guy stayed in
     Continue watching, 2026-10-28); only entries whose files are really gone are removed."""
@@ -259,8 +272,8 @@ def delete_title(key, who):
             except Exception:
                 pass
     def after():                                        # in the background, once the files are really gone
-        refresh(lambda: wait_gone(folder), lambda: remove_from_jellyfin(folder), lambda: jellyfin("/Library/Refresh", "POST"),
-                lambda: _JF_CACHE.update(t=0))
+        refresh(lambda: wait_gone(folder, 600), lambda: finish_delete(folder, title, who), lambda: remove_from_jellyfin(folder),
+                lambda: jellyfin("/Library/Refresh", "POST"), lambda: _JF_CACHE.update(t=0))
         if TV:                                          # the TV: wait for the rescan Sonarr/Radarr start in Kodi
             refresh(wait_for_kodi_scan, lambda: remove_from_kodi(key, folder),
                     lambda: kodi_rpc("VideoLibrary.Clean", {"showdialogs": False}))

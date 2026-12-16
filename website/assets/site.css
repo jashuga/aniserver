@@ -400,7 +400,13 @@ font-weight:600;opacity:0;transition:.25s;z-index:60;pointer-events:none;max-wid
 .hkinds{margin:0 0 16px}
 .wb{display:inline-flex;gap:8px;flex-wrap:nowrap}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* "Reduce motion" (e.g. Windows: Animation effects off): no zooming or sliding, but fades stay, since a fade isn't motion */
+@media (prefers-reduced-motion:reduce){
+  .slide .bg,.slide.on .bg,.slide.prev .bg{animation:none!important}
+  .slide .hc,.slide.on .hc{transform:none!important}
+  .ec:hover .th img,.ec:focus-visible .th img,.pc:hover .po img,.pc:focus-visible .po img,.poster:hover img,.poster:focus-visible img{transform:none!important}
+  .spin{animation-duration:2s}
+}
 .hkinds{max-width:100%;overflow-x:auto;scrollbar-width:none}.hkinds button{flex:none}
 .drive.low .free strong{color:var(--warn)}
 

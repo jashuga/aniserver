@@ -369,10 +369,10 @@ def check_kodi(state, now):
         if not have or not folder.is_dir():
             continue
         nfo = folder / "tvshow.nfo"
-        if not nfo.exists():                            # tells Kodi exactly which show this is (instead of guessing by name)
-            log(f"{s['title']}: writing tvshow.nfo (TVDB {s['tvdbId']}) for Kodi")
+        if not nfo.exists():                            # tells Kodi and Jellyfin exactly which show this is (instead of guessing by name)
+            log(f"{s['title']}: writing tvshow.nfo (TVDB {s['tvdbId']}) for Kodi and Jellyfin")
             if not DRY:
-                nfo.write_text(f"https://thetvdb.com/?tab=series&id={s['tvdbId']}\n")
+                nfo.write_text(show_nfo(s))
         t = next((t for t in shows if same_dir(t["file"], s["path"])), None)
         tvdb = str((t or {}).get("uniqueid", {}).get("tvdb") or "")
         if t and tvdb and tvdb != str(s["tvdbId"]):
@@ -405,6 +405,41 @@ def check_kodi(state, now):
         log("the TV (Kodi) is missing " + ", ".join(t for _, t in due) + " - scanning")
         if not DRY:                                     # Kodi runs one scan at a time: one folder, or the whole library
             kodi("VideoLibrary.Scan", {"directory": due[0][0], "showdialogs": False} if len(due) == 1 else {"showdialogs": False})
+
+
+def show_nfo(s):
+    """A tvshow.nfo with the show's ids, which both Kodi and Jellyfin read (a folder name alone matched Link Click, the 2021
+    anime, to the 2024 live-action drama of the same name)."""
+    ids = [("tvdb", s.get("tvdbId"), True), ("tmdb", s.get("tmdbId"), False), ("imdb", s.get("imdbId"), False)]
+    rows = "".join(f'  <uniqueid type="{k}"{' default="true"' if d else ''}>{v}</uniqueid>\n' for k, v, d in ids if v)
+    return f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<tvshow>\n  <title>{s["title"]}</title>\n{rows}</tvshow>\n'
+
+
+def check_jellyfin_match(state, now):
+    """Jellyfin identifies a show folder by name; when that picks a different show than the one Sonarr downloaded (another
+    show with the same title), point it at the right one, which also replaces the wrong posters and titles."""
+    jf = {}
+    for i in app.jellyfin("/Items?Recursive=true&IncludeItemTypes=Series&Fields=Path,ProviderIds")["Items"]:
+        if i.get("Path"):
+            jf[os.path.realpath(i["Path"])] = i
+    tried = state.setdefault("jfmatch", {})
+    for s in app.sonarr("GET", "/series"):
+        i = jf.get(os.path.realpath(s["path"]))
+        want = str(s.get("tmdbId") or "")
+        have = str((i or {}).get("ProviderIds", {}).get("Tmdb") or "")
+        if not i or not want or not have or have == want:
+            continue
+        if now - tried.get(i["Id"], 0) < 24 * 3600:     # re-identifying takes a while; don't repeat it every check
+            continue
+        tried[i["Id"]] = now
+        log(f"{s['title']}: Jellyfin matched the wrong show (TMDB {have}, should be {want}), re-identifying it")
+        if DRY:
+            continue
+        try:
+            app.jellyfin(f"/Items/RemoteSearch/Apply/{i['Id']}?replaceAllImages=true", "POST",
+                         {"ProviderIds": {"Tmdb": want, "Tvdb": str(s["tvdbId"])}})
+        except Exception:
+            pass                                        # it keeps going on Jellyfin's side after the request times out
 
 
 def check_kodi_replaced(state, now):
@@ -446,7 +481,7 @@ def main():
     state.setdefault("searched", {})
     state.setdefault("alerted", {})
     now = time.time()
-    for check in (check_drives, check_services, check_indexer_tags, check_dead_downloads, check_shows, check_movies, check_stuck_imports, check_kodi, check_kodi_replaced, check_posters):
+    for check in (check_drives, check_services, check_indexer_tags, check_dead_downloads, check_shows, check_movies, check_stuck_imports, check_kodi, check_kodi_replaced, check_jellyfin_match, check_posters):
         try:
             check(state, now)
         except Exception as e:      # one service being down shouldn't stop the other check
