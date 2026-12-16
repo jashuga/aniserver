@@ -1,11 +1,48 @@
 # Changelog
 
-## Unreleased
+## v1.3.0 — 2026-12-16
 
-- **One Add button.** "Add & watch" is gone: every anime add now fetches the first episode on its own first when
-  single-episode releases exist (new and airing shows), and released movies are downloaded first. It always takes the
-  best release; it used to settle for a lower-quality one with more seeders. Older shows that only come as season batches still arrive when the batch finishes.
+A new look for the whole website, a calmer My Shows, and fixes for shows that wouldn't go away or showed up as the wrong one.
+
+### New
+
+- **New look.** An indigo background with a subtitle-yellow accent, the Zen Kaku Gothic New typeface (served from the
+  site itself, Latin subset, SIL Open Font License), sentence-case labels instead of all caps, and long titles wrapping
+  to two lines instead of being cut off. On Home, the hero line reads like a subtitle caption.
+- **One frame for every page.** The header floats over every page and turns solid when you scroll, and every page uses
+  Home's full width and margins. Anime, Movies & TV, Manga and My Shows open with an artwork banner (what's trending,
+  or what you're watching) holding the page name and search; Movies & TV browses in Home-style rows.
+- **My Shows groups and filters.** Watching / New and downloading / Everything else, a switch for Anime, Anime movies,
+  TV shows and Movies (remembered), and Watch and Play on TV side by side on phones.
+- **Redesigned Server page.** One line at the top says whether everything is fine (or what's down, starting up, or
+  getting full), services are a list with restart buttons, free space is shown large and turns amber when a drive is
+  tight, the watchdog's log is grouped by day, and stuck downloads only appear when there are some.
+- **Redesigned Account page.** A profile header, then "Signing in" and "Watching" columns; Japanese or English artwork
+  is a switch that saves when you tap it. New profiles default to the theme's yellow.
+- **Watchdog: wrong matches in Jellyfin.** A show Jellyfin matched to a different title with the same name (Link Click,
+  the 2021 anime, showed up as the 2024 live-action drama) is pointed back at the show Sonarr downloaded, artwork
+  included. `tvshow.nfo` is now written with the show's TVDB, TMDB and IMDb ids, so Jellyfin and Kodi get it right
+  from the first scan.
+
+### Better
+
+- **Smoother hero slideshow.** The next slide fades in over the previous one (which keeps its slow zoom) only once its
+  picture has loaded; the text fades separately. With "reduce motion" on (for example Windows' Animation effects off),
+  the zoom and slide-up are dropped but the fade stays.
+- **Adding always takes the best release** and every add fetches episode 1 (or the movie) first when single-episode
+  releases exist. "Add & watch" became one **Add** button.
+- **Continue watching** shows each show once (its latest episode); specials (season 0) sort after the real episodes;
+  "1 episode" instead of "1 episodes"; trending and search cards follow your romaji/English title choice.
+- **TV player controls**: ModernZ with big skip buttons, and no more soundbar ticking while a 5.1 show is paused.
+- The Server page explains why a service is down, with its recent log lines.
+- The header's search icon is gone (it only opened the Anime tab).
 - The website's log is written immediately (it was buffered, so messages were lost on restart).
+
+### Fixed
+
+- **Deleting a title on the external drive could leave every file behind**, and the show on Home: Sonarr/Radarr's
+  recycle bin is on the internal drive, so a failed cross-drive copy undid the whole move. The site now waits for the
+  delete to finish and removes whatever is left of the folder itself (inside the library only, logged).
 
 ## v1.2.0 — 2026-11-25
 

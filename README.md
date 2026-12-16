@@ -25,14 +25,16 @@ and Kodi, running on one Ubuntu machine.
 - **Adding gets you watching fast** (anime and movies): when single-episode releases exist, episode 1
   (or the movie) downloads first so it's ready within minutes; the rest follows. Search results you already have get a
   Play button.
-- **My Shows**: everything you've added, searchable, with what's downloading right now at the top.
+- **My Shows**: everything you've added, grouped into what you're watching, what's new and the rest; filter by anime,
+  anime movies, TV shows or movies, or search; what's downloading right now sits at the top.
 - **A Server page for the owner**: services with restart buttons, drive space (and a mount button if the USB drive
   comes loose), an empty-recycle-bin button, stuck downloads with one-click replacement, and what the watchdog did
   lately. Forgot your Jellyfin password? Reset it or approve a Quick Connect code from the Account page.
 - **Resume anywhere**, skip openings, next episode, Play on TV and Continue on TV.
 - **A safety net** that fixes or reports what usually breaks: shows left with nothing to download, stuck or misread
-  imports, dead or fake downloads (replaced after a day), the TV missing episodes or keeping replaced ones, a media
-  drive that came unplugged, services that stop answering.
+  imports, dead or fake downloads (replaced after a day), the TV missing episodes or keeping replaced ones, Jellyfin or the TV
+  mistaking a show for another with the same name, files a delete left behind, a media drive that came unplugged,
+  services that stop answering.
 - **Anime artwork in Japanese or English** (posters, title logos, romaji titles), each person's own pick.
 - **Accounts**: one login per person (password + authenticator code once per browser, or a passkey such as
   Windows Hello), each with their own history; the TV keeps its own.
