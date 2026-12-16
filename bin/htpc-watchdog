@@ -41,6 +41,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 
 HOME = Path.home()
 spec = importlib.util.spec_from_file_location("htpc", Path(__file__).resolve().parent.parent / "website/app.py")
@@ -412,7 +413,7 @@ def show_nfo(s):
     anime, to the 2024 live-action drama of the same name)."""
     ids = [("tvdb", s.get("tvdbId"), True), ("tmdb", s.get("tmdbId"), False), ("imdb", s.get("imdbId"), False)]
     rows = "".join(f'  <uniqueid type="{k}"{' default="true"' if d else ''}>{v}</uniqueid>\n' for k, v, d in ids if v)
-    return f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<tvshow>\n  <title>{s["title"]}</title>\n{rows}</tvshow>\n'
+    return f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<tvshow>\n  <title>{xml_escape(s["title"])}</title>\n{rows}</tvshow>\n'
 
 
 def check_jellyfin_match(state, now):

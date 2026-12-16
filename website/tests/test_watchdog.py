@@ -267,7 +267,9 @@ class KodiLibrary(unittest.TestCase):
         series = [self.show(1, "JoJo", 4, 79151)]
         calls, pushes = self.run_check([self.in_kodi(6, "JoJo", 3, 79151)], [], series, [], self.state, NOW)
         self.assertEqual(calls, [("VideoLibrary.Scan", {"directory": str(self.root / "JoJo") + "/", "showdialogs": False})])
-        self.assertEqual((self.root / "JoJo/tvshow.nfo").read_text().strip(), "https://thetvdb.com/?tab=series&id=79151")
+        nfo = (self.root / "JoJo/tvshow.nfo").read_text()
+        self.assertIn('<uniqueid type="tvdb" default="true">79151</uniqueid>', nfo)
+        self.assertIn("<title>JoJo</title>", nfo)
         self.assertEqual(self.run_check([self.in_kodi(6, "JoJo", 3, 79151)], [], series, [], self.state, NOW + HOUR), ([], []))
         self.run_check([self.in_kodi(6, "JoJo", 4, 79151)], [], series, [], self.state, NOW + 2 * HOUR)      # caught up
         self.assertEqual(self.state["kodi"], {})
